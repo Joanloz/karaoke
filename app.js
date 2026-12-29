@@ -25,7 +25,7 @@ async function video(box, id, ev, autoplay) {
     onStateChange: e => { if (e.data === 0) ev.end?.(); else ev.state?.(e.data === 1); }, onError: e => ev.error?.(e.data) } });
   return p;
 }
-const pos = p => p?.getCurrentTime ? { t: p.getCurrentTime() || 0, dur: p.getDuration?.() || 0, on: p.getPlayerState?.() === 1 } : null;
+const pos = p => p?.getCurrentTime ? { t: p.getCurrentTime() || 0, dur: p.getDuration?.() || 0, on: p.getPlayerState?.() === 1, ad: p.getPlayerState?.() === -1 && p.getCurrentTime() > 0.2 } : null; // durante un anuncio YouTube da estado -1 con el tiempo avanzando
 
 /* ---------- Dibujo de la voz ---------- */
 class Trail {
@@ -96,21 +96,21 @@ function tv() {
 
 /* ================= Móvil ================= */
 const blank = () => ({ v: 'home', players: [], rounds: 2, level: 'normal', turn: 0, results: [], cal: null });
-let G = { ...blank(), ...load('game', {}) }, link = null, tvSeen = 0, tvOn = false, onTv = null, lastQ = '', lyr = null, cur = null;
+let G = { ...blank(), ...load('game', {}) }, link = null, tvSeen = 0, tvOn = false, leaving = false, onTv = null, lastQ = '', lyr = null, cur = null;
 const keep = () => save('game', G), P = () => G.players[G.turn % G.players.length], round = () => Math.floor(G.turn / G.players.length) + 1, over = () => G.turn >= G.players.length * G.rounds;
 const rank = () => G.players.map((p, i) => ({ ...p, total: G.results.filter(r => r.i === i).reduce((s, r) => s + r.points, 0) })).sort((a, b) => b.total - a.total);
 let tvState = { v: 'wait', players: [] };
-const tell = s => { tvState = s; link?.send({ from: 'phone', k: 'state', s }); };
+const tell = s => { tvState = s; if (!leaving) link?.send({ from: 'phone', k: 'state', s }); };
 function pair(code) {
-  link?.close(); save('tv', code); link = null; tvSeen = 0; setTv(false); if (!code) return;
-  link = connect(code, m => { if (m.from !== 'tv') return; tvSeen = Date.now(); if (!tvOn) setTv(true); if (m.k === 'hi') link.send({ from: 'phone', k: 'state', s: tvState }); onTv?.(m); });
+  link?.close(); save('tv', code); link = null; tvSeen = 0; leaving = false; setTv(false); if (!code) return;
+  link = connect(code, m => { if (m.from !== 'tv' || leaving) return; tvSeen = Date.now(); if (!tvOn) setTv(true); if (m.k === 'hi') link.send({ from: 'phone', k: 'state', s: tvState }); onTv?.(m); });
 }
 function setTv(v) { const was = tvOn; tvOn = v; document.querySelectorAll('.tv').forEach(b => b.replaceWith(tvBtn())); if (v && !was) { toast('TV conectada'); if (dlg.open && dlg.dataset.k === 'tv') dlg.close(); } if (!v && was && link) toast('Se ha perdido la conexión con la TV'); }
 setInterval(() => { if (tvOn && Date.now() - tvSeen > 12000) setTv(false); }, 2000);
 const tvBtn = () => btn('tv', '', tvDialog, { innerHTML: `<span class="dot${tvOn ? ' on' : ''}"></span><span>${tvOn ? 'TV conectada' : 'Conectar la TV'}</span>` });
 function openDlg(k, ...kids) { dlg.dataset.k = k; dlg.replaceChildren(h('div', {}, ...kids, btn('plain', 'Cerrar', () => dlg.close()))); if (!dlg.open) dlg.showModal(); }
 function tvDialog() {
-  if (tvOn) return openDlg('tv', h('h2', {}, 'TV conectada'), h('p.soft', {}, 'El vídeo y el sonido salen por la TV. El móvil hace de micrófono.'), btn('', 'Desconectar', () => { link?.send({ from: 'phone', k: 'bye' }); setTimeout(() => pair(null), 200); dlg.close(); }));
+  if (tvOn) return openDlg('tv', h('h2', {}, 'TV conectada'), h('p.soft', {}, 'El vídeo y el sonido salen por la TV. El móvil hace de micrófono.'), btn('', 'Desconectar', () => { leaving = true; link?.send({ from: 'phone', k: 'bye' }); setTimeout(() => pair(null), 200); dlg.close(); }));
   const inp = h('input.codein', { maxLength: CODE_LEN, autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Código de la TV', placeholder: '·····' });
   const go = btn('main', 'Conectar', () => { const c = inp.value.toUpperCase().trim(); if (c.length !== CODE_LEN || [...c].some(x => !CHARS.includes(x))) return toast('El código son las 5 letras que salen en la TV.'); pair(c); go.textContent = 'Buscando la TV…'; setTimeout(() => { if (!tvOn && go.isConnected) { go.textContent = 'Conectar'; toast('No encuentro esa TV. Comprueba el código y que la página siga abierta.'); } }, 8000); });
   openDlg('tv', h('h2', {}, 'Conectar la TV'), h('p', {}, '1. Abre el navegador de la TV (o de un ordenador conectado a ella) en:'), h('.card', { style: 'overflow-wrap:anywhere;font-weight:700' }, (location.host + location.pathname).replace(/index\.html$/, '') + '?tv'), h('p', {}, '2. Pulsa Empezar y escribe aquí el código que aparece:'), inp, go,
@@ -199,7 +199,8 @@ async function sing() {
   const pause = btn('grow', 'Pausa', () => { const c = clk.on ? 'pause' : 'play'; remote ? link?.send({ from: 'phone', k: 'cmd', c }) : c === 'pause' ? player?.pauseVideo() : player?.playVideo(); });
   show('sing' + (remote ? '' : ' local'), box, h('.row.head', {}, avatar(P()), h('span.name', {}, P().name), pts), cv, h('.row.btns', {}, pause, btn('stop.grow', 'Terminar', () => finish())), hint, remote ? h('.grow') : null);
   const time = () => clk.on ? clk.t + Math.min(3, (Date.now() - clk.at) / 1000) : clk.t;
-  const setClk = q => { clk = { t: q.t, on: q.on, at: Date.now() }; if (q.dur) dur = q.dur; pause.textContent = q.on ? 'Pausa' : 'Seguir'; if (q.on) { clearTimeout(slow); hint.textContent = remote ? '¡A cantar! Mira la letra en la TV.' : ''; } };
+  const setClk = q => { clk = { t: q.t, on: q.on, at: Date.now() }; if (q.dur) dur = q.dur; pause.textContent = q.ad ? 'Anuncio…' : q.on ? 'Pausa' : 'Seguir'; pause.disabled = !!q.ad;
+    if (q.ad) { clearTimeout(slow); hint.textContent = 'YouTube está poniendo un anuncio. La canción empieza después y ahora no puntúa.'; } if (q.on) { clearTimeout(slow); hint.textContent = remote ? '¡A cantar! Mira la letra en la TV.' : ''; } };
   const clean = () => { me.done = true; clearInterval(timer); clearTimeout(slow); onTv = null; document.removeEventListener('visibilitychange', hide); closeMic(); try { player?.destroy(); } catch {} cur = null; };
   const fail = c => { if (me.done) return; clean(); G.song = null; turn(); toast(c === 101 || c === 150 || c === 153 ? 'Ese vídeo no deja reproducirse fuera de YouTube. Elige otra versión.' : 'Ese vídeo no funciona. Elige otra versión.', 8000); };
   const finish = () => { if (me.done) return; clean(); result(evaluate(me.frames, { cal: G.cal, lyrics: pickLyrics(lyr?.id === s.id ? lyr.list : [], dur), dur, level: G.level }), s); };

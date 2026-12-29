@@ -15,6 +15,8 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const p = pend.g
 const cdp = (method, params = {}, sessionId) => new Promise((a, b) => { pend.set(++id, [a, b]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 async function page(url, w, hh, mobile = false) {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', newWindow: true }), { sessionId: s } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+  if (process.env.TRAZA) { // reproductor segundo a segundo
+    let k = 0, prev = ''; const h = setInterval(async () => { const v = await ev(`(()=>{const f=document.querySelector('.video iframe'),p=f&&window.YT?.get?.(f.id);return p?.getPlayerState?[p.getPlayerState(),(p.getCurrentTime()||0).toFixed(1),Math.round(p.getDuration()||0)].join(' '):''})()`).catch(() => ''); k++; if (v && v !== prev) { console.log(url.includes('?tv') ? 'TV' : 'MÓVIL', k + 's estado/tiempo/duración', v); if (k % 5 === 0) shot('traza-' + (url.includes('?tv') ? 'tv' : 'movil') + '-' + k).catch(() => {}); } prev = v; }, 1000); }
   await cdp('Runtime.enable', {}, s); await cdp('Page.enable', {}, s); const size = (w, hh) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: mobile && TVP ? 2 : 1, mobile }, s); await size(w, hh); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }, s); await cdp('Page.navigate', { url }, s);
   const ev = async x => { const r = await cdp('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true }, s); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description); return r.result.value; };
   const until = async (x, ms = 8000) => { for (const e = Date.now() + ms; Date.now() < e; await wait(150)) if (await ev(x).catch(() => 0)) return; await shot('fallo-' + PART); throw Error('No llega: ' + x + '\n' + await ev('document.body.innerText + " · AVISO: " + document.querySelector("#toast").textContent')); };
@@ -22,23 +24,23 @@ async function page(url, w, hh, mobile = false) {
   const shot = async n => { const o = await ev('document.documentElement.scrollWidth>innerWidth+1'); if (o) errs.push('Desborda a lo ancho: ' + n); fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' }, s)).data, 'base64')); };
   const type = (sel, v) => ev(`{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(v)};i.form?.requestSubmit()}`); return { ev, until, has, click, shot, type, size, close: () => cdp('Target.closeTarget', { targetId }) };
 }
-const VID = process.env.VID || 'dQw4w9WgXcQ';
+const BASE = process.env.BASE || `http://localhost:${PORT}/`, VID = process.env.VID || 'dQw4w9WgXcQ';
 try {
-  const ph = await page(`http://localhost:${PORT}/`, 375, 812, true), names = TVP ? ['Lucía', 'Marcos'] : ['Marcos'];
+  const ph = await page(BASE, 375, 812, true), names = TVP ? ['Lucía', 'Marcos'] : ['Marcos'];
   const players = async () => { await ph.click('Nueva partida'); for (const n of names) { await ph.type('form input', n); await ph.has(n); } await ph.click('1'); };
   const calib = async () => { await ph.click('Probar el micrófono'); await ph.has('¡Canta algo!'); await ph.until(`document.querySelector('#toast').innerText`, 9000).catch(() => {}); await ph.has('Repetir prueba', 9000); console.log(PART, 'calibración', await ph.ev(`JSON.parse(localStorage['kar.game']).cal`)); };
   if (TVP) {
-    const tv = await page(`http://localhost:${PORT}/?tv`, 1280, 720);
+    const tv = await page(BASE + "?tv", 1280, 720);
     await tv.click('Empezar'); await tv.until(`document.querySelector('.code')`); const code = await tv.ev(`document.querySelector('.code').innerText`); await tv.shot('tv-codigo'); await ph.shot('m-inicio');
     await players(); await ph.click('Conectar la TV'); await ph.shot('m-tv'); await ph.type('.codein', code); await ph.click('Conectar'); await ph.has('TV conectada'); await ph.until('!document.querySelector("dialog").open'); await ph.shot('m-jugadores');
     await ph.click('Empezar'); await ph.has('Lucía, ¿qué cantas?'); await tv.has('Le toca a Lucía'); await ph.type('form input', 'mocedades eres tú'); await ph.has('Poner la clave'); await ph.shot('m-sinclave');
     await ph.type('form input', 'https://youtu.be/' + VID); await ph.has('Escenario listo'); await ph.shot('m-listo'); await tv.shot('tv-turno'); await calib();
-    await ph.click('Cantar'); await tv.until(`document.querySelector('.video iframe')`, 20000); await ph.has('Mira la letra', 20000); await ph.until(`document.querySelector('.pts').innerText!=='0'`, 25000); await wait(3000); await ph.shot('m-cantando'); await tv.shot('tv-cantando');
+    await ph.click('Cantar'); await tv.until(`document.querySelector('.video iframe')`, 20000); await ph.has('Mira la letra', 45000); await ph.until(`document.querySelector('.pts').innerText!=='0'`, 25000); await wait(3000); await ph.shot('m-cantando'); await tv.shot('tv-cantando');
     assert(await tv.ev(`document.querySelector('.pts').innerText!=='0'`), 'puntos en la TV');
     await ph.click('Pausa'); await ph.has('Seguir'); await ph.click('Seguir'); await ph.has('Pausa'); await ph.click('Terminar'); await ph.has('Siguiente cantante'); await wait(600); await ph.shot('m-resultado'); await tv.shot('tv-resultado'); console.log('Resultado:', (await ph.ev('app.innerText')).replace(/\n+/g, ' | '));
     await ph.click('Siguiente cantante'); await ph.has('Marcos, ¿qué cantas?'); await tv.has('Le toca a Marcos'); await ph.click('TV conectada'); await ph.click('Desconectar'); await ph.has('Conectar la TV'); await tv.until(`document.querySelector('.code')`);
   } else {
-    await players(); await ph.click('Empezar'); await ph.type('form input', 'https://www.youtube.com/watch?v=' + VID); await calib(); await ph.click('Cantar'); await ph.until(`document.querySelector('.video iframe')`); await ph.has('Pausa', 20000); await ph.until(`document.querySelector('.pts').innerText!=='0'`, 25000); console.log('Vídeo ocupa', await ph.ev(`(()=>{const a=document.querySelector('.video').getBoundingClientRect(),b=document.querySelector('.video iframe').getBoundingClientRect();return [a.width,a.height,b.width,b.height].map(Math.round).join(' ')})()`)); await ph.shot('m-local'); await ph.size(812, 375); await wait(800); await ph.shot('m-local-girado'); await ph.size(375, 812);
+    await players(); await ph.click('Empezar'); await ph.type('form input', 'https://www.youtube.com/watch?v=' + VID); await calib(); await ph.click('Cantar'); await ph.until(`document.querySelector('.video iframe')`); await ph.has('Pausa', 45000); await ph.until(`document.querySelector('.pts').innerText!=='0'`, 25000); console.log('Vídeo ocupa', await ph.ev(`(()=>{const a=document.querySelector('.video').getBoundingClientRect(),b=document.querySelector('.video iframe').getBoundingClientRect();return [a.width,a.height,b.width,b.height].map(Math.round).join(' ')})()`)); await ph.shot('m-local'); await ph.size(812, 375); await wait(800); await ph.shot('m-local-girado'); await ph.size(375, 812);
     await ph.click('Terminar'); await ph.click('Ver al ganador'); await ph.has('Mejor actuación'); await ph.shot('m-final'); console.log('Final:', (await ph.ev('app.innerText')).replace(/\n+/g, ' | '));
   }
   assert.deepEqual(errs, []); console.log(PART + ': OK');
