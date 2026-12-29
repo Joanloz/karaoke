@@ -98,11 +98,13 @@ function tv() {
     if (m.k === 'live' && trail && song && m.key === song) { trail.push(...m.n.slice(0, 40).map(x => x / 10)); pts.textContent = fmt(m.p); }
     if (m.k === 'cmd' && player && m.key === song) try { m.c === 'pause' ? player.pauseVideo() : player.playVideo(); } catch {}
   }
-  const start = btn('main', 'Empezar', () => { // el toque desbloquea el sonido en la TV
-    awake(); document.documentElement.requestFullscreen?.().catch(() => {}); yt().catch(() => {}); idle();
-    link = connect(code, onMsg, up => { if (up) hi(); else toast('Conectando…', 4000); }); setInterval(hi, 4000);
-  });
-  show('', h('.mid', {}, logo(), h('h1', {}, 'JoeTube Karaoke'), h('p.soft', {}, 'Esta pantalla mostrará los vídeos y las puntuaciones'), start)); start.focus();
+  // El QR sale al abrir la página. El navegador exige una pulsación para dejar sonar los vídeos: la pide este botón.
+  const sound = btn('main.sound', 'Pulsa OK para activar el sonido', () => {});
+  const unlock = () => { awake(); document.documentElement.requestFullscreen?.().catch(() => {}); sound.remove(); removeEventListener('click', unlock); removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Enter' || e.key === ' ') unlock(); };
+  addEventListener('click', unlock); addEventListener('keydown', key); document.body.append(sound);
+  awake(); yt().catch(() => {}); idle(); sound.focus();
+  link = connect(code, onMsg, up => { if (up) hi(); else toast('Conectando…', 4000); }); setInterval(hi, 4000);
 }
 
 /* ================= Móvil ================= */
@@ -187,7 +189,7 @@ function tvDialog() {
   if (tvOn) return openDlg('tv', h('h2', {}, 'TV conectada'), h('p.soft', {}, 'El vídeo y el sonido salen por la TV. El móvil hace de micrófono. Para que se unan más móviles, escanead el código QR de la esquina de la TV.'), btn('', 'Desconectar', leave));
   const inp = h('input.codein', { maxLength: CODE_LEN, autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Código de la TV', placeholder: '·····' });
   const go = btn('main', 'Conectar', () => { const c = inp.value.toUpperCase().trim(); if (c.length !== CODE_LEN || [...c].some(x => !CHARS.includes(x))) return toast('El código son las 5 letras que salen en la TV.'); pair(c); go.textContent = 'Buscando la TV…'; setTimeout(() => { if (!tvOn && go.isConnected) { go.textContent = 'Conectar'; toast('No encuentro esa TV. Comprueba el código y que la página siga abierta.'); } }, 8000); });
-  openDlg('tv', h('h2', {}, 'Conectar la TV'), h('p', {}, '1. Abre el navegador de la TV (o de un ordenador conectado a ella) en:'), h('.card', { style: 'overflow-wrap:anywhere;font-weight:700' }, (location.host + location.pathname).replace(/index\.html$/, '') + '?tv'), h('p', {}, '2. Pulsa Empezar y escribe aquí el código que aparece:'), inp, go,
+  openDlg('tv', h('h2', {}, 'Conectar la TV'), h('p', {}, '1. Abre el navegador de la TV (o de un ordenador conectado a ella) en:'), h('.card', { style: 'overflow-wrap:anywhere;font-weight:700' }, (location.host + location.pathname).replace(/index\.html$/, '') + '?tv'), h('p', {}, '2. Escanea el QR que aparece, o escribe aquí el código:'), inp, go,
     h('p.soft', {}, '¿Tu TV no tiene navegador? Duplica la pantalla del móvil (AirPlay o Enviar pantalla), no conectes nada aquí y gira el móvil al cantar.'));
 }
 

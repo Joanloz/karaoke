@@ -31,7 +31,7 @@ try {
   const calib = async () => { await ph.click('Probar el micrófono'); await ph.has('¡Canta algo!'); await ph.until(`document.querySelector('#toast').innerText`, 9000).catch(() => {}); await ph.has('Repetir prueba', 9000); console.log(PART, 'calibración', await ph.ev(`JSON.parse(localStorage['kar.cal'])`)); };
   if (PART === 'varios') {
     // Dos móviles en la misma partida: Ana dirige, Beto se une con el QR y canta con el suyo.
-    const tv = await page(BASE + '?tv', 1280, 720); await tv.click('Empezar'); await tv.until(`document.querySelector('.qr')`); const url = await tv.ev(`document.querySelector('.qr').dataset.url`), mini = `(()=>{const b=document.querySelector('.mini').getBoundingClientRect();return b.width>90&&b.right<=innerWidth&&b.bottom<=innerHeight&&b.right>innerWidth-60})()`;
+    const tv = await page(BASE + '?tv', 1280, 720); await tv.until(`document.querySelector('.qr')`); const url = await tv.ev(`document.querySelector('.qr').dataset.url`), mini = `(()=>{const b=document.querySelector('.mini').getBoundingClientRect();return b.width>90&&b.right<=innerWidth&&b.bottom<=innerHeight&&b.right>innerWidth-60})()`;
     await ph.ev(`location.href=${JSON.stringify(url.replace('#', '?qr#'))}`); await ph.has('TV conectada'); await ph.click('Nueva partida'); await ph.type('form input', 'Ana'); await ph.has('Ana'); await ph.click('1');
     const g = await page(url, 375, 812, true); await g.has('Únete a la partida'); await g.type('#who', 'Ana'); await g.until(`document.querySelector('#toast').textContent.includes('Ya hay alguien')`); await g.type('#who', 'Beto'); await g.has('¡Estás dentro!'); await ph.has('Beto'); await g.shot('v-invitado');
     await tv.until(mini); await ph.click('Empezar'); await ph.has('Ana, ¿qué cantas?'); await g.has('Le toca a Ana'); await tv.until(mini); await tv.shot('v-tv-turno');
@@ -43,7 +43,7 @@ try {
     await ph.click('Revancha'); await g.has('Le toca a Ana'); await ph.click('TV conectada'); await ph.click('Desconectar'); await g.has('Cantar con este móvil', 12000); await tv.has('Le toca a Ana'); await ph.has('Conectar la TV');
   } else if (TVP) {
     const tv = await page(BASE + "?tv", 1280, 720);
-    await tv.click('Empezar'); await tv.until(`document.querySelector('.code')`); const code = await tv.ev(`document.querySelector('.code').innerText`); await tv.shot('tv-codigo'); await ph.shot('m-inicio');
+    await tv.until(`document.querySelector('.qr')`); await tv.shot('tv-abrir'); await tv.ev(`document.querySelector('.sound').click()`); await tv.until(`!document.querySelector('.sound')`); const code = await tv.ev(`document.querySelector('.code').innerText`); await tv.shot('tv-codigo'); await ph.shot('m-inicio');
     await players(); await ph.click('Conectar la TV'); await ph.shot('m-tv'); await ph.type('.codein', code); await ph.click('Conectar'); await ph.has('TV conectada'); await ph.until('!document.querySelector("dialog").open'); await ph.shot('m-jugadores');
     await ph.click('Empezar'); await ph.has('Lucía, ¿qué cantas?'); await tv.has('Le toca a Lucía'); await ph.type('form input', 'mocedades eres tú'); await ph.has('Poner la clave'); await ph.shot('m-sinclave');
     await ph.type('form input', 'https://youtu.be/' + VID); await ph.has('Escenario listo'); await ph.shot('m-listo'); await tv.shot('tv-turno'); await calib();
